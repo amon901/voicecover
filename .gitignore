@@ -1,0 +1,25 @@
+# 実行時データ（声・曲・モデル・キャッシュ）。リポジトリには含めない。
+/data/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# 接続情報など
+.env
+src/voicecover_db/.env
+
+# フロント
+frontend/node_modules/
+frontend/dist/
+
+# その他
+*.zip
+*.log
+.DS_Store

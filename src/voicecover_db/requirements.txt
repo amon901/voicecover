@@ -1,0 +1,6 @@
+# データ層(voice_cover/db)の依存。アプリ本体とは別に、この層だけで完結する。
+# 将来 DB を別サーバー/別サービスへ分離するとき、この requirements だけ持っていけばよい。
+SQLAlchemy>=2.0,<3
+alembic>=1.13
+psycopg[binary]>=3.1
+python-dotenv>=1.0

@@ -1,0 +1,37 @@
+[project]
+name = "voicecover"
+version = "0.1.0"
+description = "AI歌声カバー アプリ（声の学習→Colabで変換→ミックス）"
+requires-python = ">=3.12"
+dependencies = [
+  # Web
+  "fastapi>=0.110",
+  "uvicorn[standard]>=0.29",
+  "python-multipart>=0.0.9",
+  "requests>=2.31",
+  # 音声処理
+  "soundfile>=0.12",
+  "numpy>=1.26",
+  "torch>=2.1",
+  "torchaudio>=2.1",
+  "demucs>=4.0",
+  "audio-separator>=0.17",
+  "imageio-ffmpeg>=0.4",
+  "yt-dlp>=2024.1",
+  # データ層(voicecover_db)
+  "SQLAlchemy>=2.0,<3",
+  "alembic>=1.13",
+  "psycopg[binary]>=3.1",
+  "python-dotenv>=1.0",
+]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
