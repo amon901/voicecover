@@ -1,0 +1,51 @@
+# VoiceCover — 本番用スタック（app のみ）。DB は別サーバーに置く。
+#
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# DB 接続は実環境変数（or ルートの .env）で渡す。ここには db サービスを置かない
+# （＝本番は DB サーバーを別ホストに分離する方針）:
+#   DATABASE_URL=postgresql+psycopg://voicecover:***@<db-host>:5432/voicecover
+#
+# 本番 DB では初回だけ拡張が必要（docker/db/initdb/01-extensions.sql と同じ）:
+#   CREATE EXTENSION IF NOT EXISTS pgcrypto;
+#   CREATE EXTENSION IF NOT EXISTS citext;
+
+name: voicecover
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: docker/app/Dockerfile
+    image: voicecover-app:latest
+    container_name: voicecover-app
+    restart: unless-stopped
+    ports:
+      # リバースプロキシ(nginx 等)を前段に置く想定。直接公開するなら "0.0.0.0:8000:8000"。
+      - "127.0.0.1:8000:8000"
+    environment:
+      # 本番 DB は別サーバー。DATABASE_URL を必ず外から渡す。
+      DATABASE_URL: ${DATABASE_URL:?本番の DB 接続先を DATABASE_URL に設定してください}
+      VOICECOVER_DATA: /data
+    volumes:
+      # 実行時データは永続ボリューム（本番はマネージドディスク等に載せ替え可）
+      - voicecover_data:/data
+
+  # ジョブワーカー（app と同じイメージ、コマンドだけ worker）。
+  worker:
+    build:
+      context: .
+      dockerfile: docker/app/Dockerfile
+    image: voicecover-app:latest
+    container_name: voicecover-worker
+    restart: unless-stopped
+    command: ["python", "-m", "voicecover.worker"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?本番の DB 接続先を DATABASE_URL に設定してください}
+      VOICECOVER_DATA: /data
+    volumes:
+      - voicecover_data:/data
+
+volumes:
+  voicecover_data:
+    name: voicecover_data

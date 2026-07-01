@@ -8,7 +8,7 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
 from .. import config
 from ..services import cover as svc
-from ..jobs import run_job
+from ..jobs import run_job, enqueue
 
 router = APIRouter(tags=["cover"])
 
@@ -31,7 +31,8 @@ async def upload_source(file: UploadFile = File(...)):
 @router.post("/api/cover/separate")
 def cover_sep(file: str = Form(...), karaoke_model: str = Form("best")):
     # karaoke_model: none / fast / balanced / best(=roformer, 既定)
-    return {"job": run_job(svc.separate_cover, file, karaoke_model=karaoke_model)}
+    # DB キューに積んで即返す。分離(Demucs/CPU)はワーカーが実行する。
+    return {"job": enqueue("separate", {"file": file, "karaoke_model": karaoke_model})}
 
 
 @router.post("/api/cover/upload-converted")

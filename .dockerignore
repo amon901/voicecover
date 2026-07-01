@@ -1,0 +1,33 @@
+# ビルドコンテキストから除外（イメージに入れない・ビルドを速くする）
+
+# Git / IDE
+.git
+.gitignore
+.vscode
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# フロント（イメージ内で npm ci / build する）
+frontend/node_modules/
+frontend/dist/
+
+# 実行時データ・秘密情報
+data/
+.env
+**/.env
+*.log
+*.zip
+
+# Docker/ドキュメント/ノートブック（イメージに不要）
+docker/
+docker-compose*.yml
+notebooks/
+docs/

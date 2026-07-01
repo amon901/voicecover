@@ -1,0 +1,89 @@
+# VoiceCover — ローカル開発用スタック（app + フロント同梱 + DB を全部コンテナで）。
+#
+# 変数（POSTGRES_*）は docker/db/.env から読むので --env-file を付ける:
+#   docker compose --env-file docker/db/.env -f docker-compose.local.yml up -d
+#   docker compose --env-file docker/db/.env -f docker-compose.local.yml up -d db   （DB だけ）
+#   docker compose --env-file docker/db/.env -f docker-compose.local.yml down
+# （ヘルパ: .\scripts\db.ps1 up / migrate / psql / down ）
+#
+# 本番は docker-compose.prod.yml を使う（DB は別サーバー、ここには db を置かない）。
+
+name: voicecover
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: docker/app/Dockerfile
+    image: voicecover-app:latest
+    container_name: voicecover-app
+    restart: unless-stopped
+    ports:
+      # ホスト側ポートは APP_PORT で変更可（8000 が他コンテナで埋まっている場合など）
+      - "127.0.0.1:${APP_PORT:-8000}:8000"
+    environment:
+      # DB は同じネットワークの db サービスに接続（コンテナ間は内部ポート 5432）。
+      # パスワード等は docker/db/.env から補間するので二重管理にならない。
+      PGHOST: db
+      PGPORT: "5432"
+      PGDATABASE: ${POSTGRES_DB:-voicecover}
+      PGUSER: ${POSTGRES_USER:-voicecover}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?docker/db/.env に POSTGRES_PASSWORD を設定してください}
+      VOICECOVER_DATA: /data
+    volumes:
+      # 実行時データ（声/曲/モデル/キャッシュ）はホストの ./data と共有
+      - ./data:/data
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # ジョブワーカー（app と同じイメージ、コマンドだけ worker）。
+  # queued ジョブを SKIP LOCKED で取り出し、学習/変換/分離を実行する。
+  worker:
+    build:
+      context: .
+      dockerfile: docker/app/Dockerfile
+    image: voicecover-app:latest
+    container_name: voicecover-worker
+    restart: unless-stopped
+    command: ["python", "-m", "voicecover.worker"]
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      PGDATABASE: ${POSTGRES_DB:-voicecover}
+      PGUSER: ${POSTGRES_USER:-voicecover}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?docker/db/.env に POSTGRES_PASSWORD を設定してください}
+      VOICECOVER_DATA: /data
+    volumes:
+      - ./data:/data
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16
+    container_name: voicecover-db
+    restart: unless-stopped
+    shm_size: "256mb"
+    # POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB をコンテナに渡す
+    env_file:
+      - docker/db/.env
+    environment:
+      TZ: UTC
+      PGTZ: UTC
+    ports:
+      # ホスト側は 127.0.0.1 のみ公開。ネイティブ PostgreSQL(5432) と衝突するため既定 5433。
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/db/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-voicecover} -d ${POSTGRES_DB:-voicecover}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  pgdata:
+    name: voicecover_pgdata

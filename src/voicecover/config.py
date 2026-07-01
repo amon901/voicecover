@@ -28,11 +28,18 @@ COVER_WORK = DATA_DIR / "cover_work"           # 曲ごとの作業（vocal/inst
 COVER_OUT = DATA_DIR / "cover_out"             # 完成カバー
 MODEL_DIR = DATA_DIR / "model"                 # Colabから取り込んだ学習済みモデル（話者=フォルダ）
 SEPARATOR_CACHE = DATA_DIR / "separator_cache"  # audio-separator のモデルキャッシュ
+TORCH_CACHE = DATA_DIR / "torch_cache"          # Demucs(torch hub) のモデルキャッシュ
 UPLOADS = DATA_DIR / "uploads"                 # アップロードの一時置き場
 COLAB_CONFIG_PATH = DATA_DIR / "colab_config.json"  # Colab接続設定（URL/APIキー）
 
-for _d in (DATASET, COVER_SRC, COVER_WORK, COVER_OUT, MODEL_DIR, SEPARATOR_CACHE, UPLOADS):
+for _d in (DATASET, COVER_SRC, COVER_WORK, COVER_OUT, MODEL_DIR, SEPARATOR_CACHE,
+           TORCH_CACHE, UPLOADS):
     _d.mkdir(parents=True, exist_ok=True)
+
+# Demucs の学習済みモデルは torch hub が TORCH_HOME 配下に落とす。既定は ~/.cache
+# （コンテナ再作成で消える・オフラインで失敗）なので data 配下に固定して永続化する。
+# audio-separator の SEPARATOR_CACHE と揃える。既に env で指定があればそれを尊重。
+os.environ.setdefault("TORCH_HOME", str(TORCH_CACHE))
 
 # ── 配信物 ───────────────────────────────────────────────
 FRONTEND_DIST = REPO_ROOT / "frontend" / "dist"   # ビルド済みReact

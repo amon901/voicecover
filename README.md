@@ -59,10 +59,29 @@ python -m venv .venv
 3. **カバー作成**: ①曲をアップロード → ②分離(vocal/inst) → ③声に変換(Colab) → ④ミックス
    - YouTube取り込みは個人利用専用の隠しページ `#/youtube`（通常UIには出さない）
 
-## DB（任意・将来用）
+## Docker（ローカル / 本番）
 
-`src/voicecover_db/` 参照。ネイティブPostgreSQLに `bootstrap.sql` → `.env` → `alembic upgrade head`。
-現状アプリはまだDB未使用（ファイルベース）。マーケット化の計画は `docs/PLAN_marketplace.md`。
+compose は **ローカルと本番で分けてある**（ルート直下）。ローカルは app+フロント+DB を全部コンテナで、本番は app のみ（DB は別サーバー）。
+
+**ローカル** — [docker-compose.local.yml](docker-compose.local.yml):
+```powershell
+Copy-Item docker/db/.env.example docker/db/.env    # DBパスワードを設定
+docker compose --env-file docker/db/.env -f docker-compose.local.yml up -d --build
+.\scripts\db.ps1 migrate                            # 初回だけテーブル作成
+```
+→ http://127.0.0.1:8000 （DBはホスト側 127.0.0.1:5433）
+
+**本番** — [docker-compose.prod.yml](docker-compose.prod.yml)（DBは別ホスト）:
+```
+docker compose -f docker-compose.prod.yml up -d --build
+# DATABASE_URL=postgresql+psycopg://voicecover:***@<db-host>:5432/voicecover を実環境変数で渡す
+```
+
+- app イメージは **フロントをビルドして同梱**（[docker/app/Dockerfile](docker/app/Dockerfile) のマルチステージ）。GPU 学習/変換は Colab 外注のため **CPU 版 torch**。
+- DB の部品（初期化SQL・接続設定）は [docker/db/](docker/db/)、データ層のコードは [src/voicecover_db/](src/voicecover_db/)。DB だけ Docker で動かす手順は [docker/db/README.md](docker/db/README.md)。
+- ネイティブ PostgreSQL（Docker不使用）の手順は [src/voicecover_db/README.md](src/voicecover_db/README.md)、設計意図は [docs/PLAN_marketplace.md](docs/PLAN_marketplace.md)。
+
+> 現状アプリ本体はまだDB未使用（ファイルベース）。これはDBを使い始めるための土台。
 
 ## Colab
 
