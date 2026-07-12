@@ -36,6 +36,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends build-essential
 COPY --from=web /web/dist ./frontend/dist
 
 ENV VOICECOVER_DATA=/data
+
+# root で動かさない（コンテナ侵害時の影響を限定）。/app と /data を非root所有にする。
+RUN useradd -m -u 10001 appuser \
+    && mkdir -p /data \
+    && chown -R appuser:appuser /app /data
+USER appuser
+
 EXPOSE 8000
 
 # 0.0.0.0 で待受（コンテナ外からアクセスできるように）

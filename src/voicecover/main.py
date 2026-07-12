@@ -7,16 +7,22 @@
 from __future__ import annotations
 
 from fastapi import FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import config
 from .api import colab, cover, jobs, misc, speakers
 
+# 同一オリジン配信（フロントは StaticFiles / dev は Vite プロキシ）なので CORS は付けない。
+# ブラウザから直接叩けるAPIを他オリジンへ開放しないことで、悪意あるサイトからの誘導呼び出しを防ぐ。
 app = FastAPI(title="VoiceCover Studio")
-app.add_middleware(
-    CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"],
-)
+
+
+# ユーザー入力由来の ValueError（不正な名前/範囲外パス等）は 500 ではなく 400 にする。
+# 例外メッセージには入力値が含まれ得るため、そのままは返さず固定文言にする。
+@app.exception_handler(ValueError)
+async def _value_error_handler(request: Request, exc: ValueError):
+    return JSONResponse(status_code=400, content={"detail": "不正な入力です"})
 
 
 # /api/* のレスポンスをブラウザにキャッシュさせない（一覧の更新が即反映されるように）

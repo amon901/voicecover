@@ -5,19 +5,23 @@ import { PageHeader, Card, SectionTitle, Button, Badge, Input } from '../compone
 export default function Settings() {
   const [url, setUrl] = useState('')
   const [key, setKey] = useState('')
+  const [hasKey, setHasKey] = useState(false)
   const [saved, setSaved] = useState(false)
   const [testing, setTesting] = useState(false)
   const [result, setResult] = useState<{ ok: boolean; msg: string } | null>(null)
 
   useEffect(() => {
+    // 合言葉(api_key)はサーバーから返さない。設定済みか(has_api_key)だけ受け取る。
     api.colabGetConfig().then((c: any) => {
       setUrl(c.colab_url || '')
-      setKey(c.api_key || '')
+      setHasKey(!!c.has_api_key)
     }).catch(() => {})
   }, [])
 
   async function save() {
-    await api.colabSetConfig(url.trim(), key.trim())
+    const r = await api.colabSetConfig(url.trim(), key.trim())
+    setHasKey(!!r?.has_api_key)
+    setKey('')   // 入力欄には残さない（合言葉を画面に留めない）
     setSaved(true)
     setTimeout(() => setSaved(false), 2000)
   }
@@ -55,9 +59,10 @@ export default function Settings() {
           <div>
             <label className="block text-xs text-mute mb-1.5">合言葉 (api_key)</label>
             <Input
+              type="password"
               value={key}
               onChange={(e: any) => setKey(e.target.value)}
-              placeholder="② セルで決めた api_key（例 vc-1234）"
+              placeholder={hasKey ? '設定済み（変更する場合のみ入力）' : '② セルで決めた api_key（例 vc-1234）'}
             />
           </div>
 

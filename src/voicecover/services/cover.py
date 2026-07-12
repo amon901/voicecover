@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from urllib.parse import urlparse
 
 import numpy as np
 import soundfile as sf
@@ -14,6 +15,7 @@ import torch
 from .. import config
 from ..audio import io, separation
 from ..audio.mixing import as_stereo
+from ..paths import resolve_under, safe_segment
 
 
 # ── 取り込み ───────────────────────────────────────────────
@@ -22,7 +24,7 @@ def save_source(filename: str, fileobj) -> dict:
     ext = Path(filename or "").suffix.lower()
     if ext not in config.AUDIO_EXTS:
         raise ValueError(f"対応していない音声形式です（{ext or '不明'}）。mp3/wav/m4a/flac など。")
-    dst = config.COVER_SRC / Path(filename).name
+    dst = resolve_under(config.COVER_SRC, filename)   # cover_src 配下・安全な名前に限定
     with open(dst, "wb") as f:
         shutil.copyfileobj(fileobj, f)
     return {"name": dst.name}
@@ -30,13 +32,17 @@ def save_source(filename: str, fileobj) -> dict:
 
 def download(url: str, name: str | None = None, to_wav: bool = True, progress=None) -> dict:
     """YouTube等からの取り込み（個人利用専用・隠しUI経由）。"""
+    u = urlparse(url or "")
+    if u.scheme not in ("http", "https"):
+        raise ValueError("http/https の URL のみ対応しています")
     if progress:
         progress("ダウンロード中…")
     ytdlp = io.find_ytdlp()
-    out_tmpl = str(config.COVER_SRC / ((name or "%(title)s") + ".%(ext)s"))
+    out_name = safe_segment(name) if name else "%(title)s"   # 出力先を cover_src 内に固定
+    out_tmpl = str(config.COVER_SRC / (out_name + ".%(ext)s"))
     cmd = [ytdlp, "--no-playlist", "--ffmpeg-location", config.FFMPEG_DIR, "-o", out_tmpl]
     cmd += ["-x", "--audio-format", "wav"] if to_wav else ["-f", "bestaudio"]
-    cmd += [url]
+    cmd += ["--", url]   # url を位置引数として明示し、-... のオプション解釈を防ぐ
     before = set(config.COVER_SRC.iterdir())
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                    text=True, encoding="utf-8", errors="replace")
@@ -52,10 +58,8 @@ def download(url: str, name: str | None = None, to_wav: bool = True, progress=No
 def separate_cover(src_path, karaoke_model=None, progress=None) -> dict:
     """曲を vocal/inst に分離 → cover_work/<song>/。
     karaoke_model 指定時は vocal をさらにリード/ハモリ分離し、vocal.wav をリードにする。"""
-    src = Path(src_path)
-    if not src.is_absolute():
-        src = config.COVER_SRC / src
-    song = src.stem
+    src = resolve_under(config.COVER_SRC, src_path)   # cover_src 配下のファイルのみ（絶対パス/../を拒否）
+    song = safe_segment(src.stem)
     out_dir = config.COVER_WORK / song
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -87,12 +91,12 @@ def separate_cover(src_path, karaoke_model=None, progress=None) -> dict:
 # ── ミックス ───────────────────────────────────────────────
 def mix(song: str, vocal_path, vocal_gain_db: float = 0.0, inst_gain_db: float = 0.0) -> dict:
     """変換後vocal + inst をミックス → cover_out/<song>_cover.wav。"""
-    inst_p = config.COVER_WORK / song / "inst.wav"
+    song = safe_segment(song)
+    inst_p = resolve_under(config.COVER_WORK, song, "inst.wav")
     if not inst_p.exists():
         raise FileNotFoundError(f"伴奏が見つかりません: {inst_p}（先に分離してください）")
-    vp = Path(vocal_path)
-    if not vp.exists():
-        vp = config.COVER_WORK / song / Path(vocal_path).name
+    # vocal は cover_work/<song>/ 配下のファイル名のみ許可（basename に限定）
+    vp = resolve_under(config.COVER_WORK, song, Path(vocal_path).name)
     if not vp.exists():
         raise FileNotFoundError(f"変換後ボーカルが見つかりません: {vocal_path}")
 
@@ -127,7 +131,7 @@ CONVERT_DEFAULTS = {
 
 def get_convert_settings(song: str) -> dict:
     s = dict(CONVERT_DEFAULTS)
-    f = config.COVER_WORK / song / "convert.json"
+    f = resolve_under(config.COVER_WORK, song, "convert.json")
     if f.exists():
         try:
             saved = json.loads(f.read_text(encoding="utf-8"))
@@ -144,7 +148,7 @@ def save_convert_settings(song: str, **kw) -> dict:
     for k, v in kw.items():
         if k in CONVERT_DEFAULTS and v is not None:
             s[k] = v
-    d = config.COVER_WORK / song
+    d = resolve_under(config.COVER_WORK, song)
     d.mkdir(parents=True, exist_ok=True)
     (d / "convert.json").write_text(json.dumps(s, ensure_ascii=False, indent=2), encoding="utf-8")
     return s
@@ -177,21 +181,21 @@ def list_cover_outputs() -> list[dict]:
 
 
 def delete_cover_work(song: str) -> dict:
-    d = config.COVER_WORK / song
+    d = resolve_under(config.COVER_WORK, song)
     if d.is_dir():
         shutil.rmtree(d)
-    return {"deleted": song}
+    return {"deleted": safe_segment(song)}
 
 
 def delete_converted(song: str) -> dict:
-    f = config.COVER_WORK / song / "converted_vocal.wav"
+    f = resolve_under(config.COVER_WORK, song, "converted_vocal.wav")
     if f.is_file():
         f.unlink()
     return {"deleted": "converted_vocal.wav"}
 
 
 def delete_cover_output(name: str) -> dict:
-    f = config.COVER_OUT / name
+    f = resolve_under(config.COVER_OUT, name)
     if f.is_file():
         f.unlink()
-    return {"deleted": name}
+    return {"deleted": safe_segment(name)}

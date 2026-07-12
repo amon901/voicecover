@@ -19,12 +19,15 @@ def guide():
 
 @router.get("/api/audio")
 def audio(path: str):
-    """試聴用の音声配信。data ディレクトリ配下のみ許可（パストラバーサル対策）。"""
+    """試聴用の音声配信。data ディレクトリ配下の音声ファイルのみ許可（パストラバーサル対策）。"""
+    root = config.DATA_DIR.resolve()
     p = Path(path)
     if not p.is_absolute():
-        p = config.DATA_DIR / path
+        p = root / path
     p = p.resolve()
-    if not str(p).startswith(str(config.DATA_DIR.resolve())) or not p.exists():
+    # data 配下であること・実在すること・音声拡張子であることを厳密に検証。
+    # （startswith 前方一致だと data-evil/ 等をすり抜けるため is_relative_to で判定）
+    if not p.is_relative_to(root) or not p.is_file() or p.suffix.lower() not in config.AUDIO_EXTS:
         raise HTTPException(404, "not found")
     # ファイルを差し替えたら必ず最新が再生されるよう、キャッシュさせない。
     return FileResponse(str(p), headers={"Cache-Control": "no-store, no-cache, must-revalidate"})

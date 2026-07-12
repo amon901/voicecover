@@ -12,7 +12,8 @@ router = APIRouter(tags=["colab"])
 
 @router.get("/api/colab/config")
 def colab_config_get():
-    return colab.get_config()
+    # api_key（合言葉）は返さない。設定済みかどうか(has_api_key)だけ返す。
+    return colab.public_config()
 
 
 @router.post("/api/colab/config")

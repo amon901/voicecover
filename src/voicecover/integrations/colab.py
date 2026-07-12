@@ -41,11 +41,21 @@ def get_config() -> dict:
 
 
 def set_config(colab_url: str, api_key: str) -> dict:
-    cfg = {"colab_url": (colab_url or "").strip().rstrip("/"),
-           "api_key": (api_key or "").strip()}
+    # api_key が空で送られた場合は「変更しない」= 既存キーを保持する。
+    # （フロントは保存済みキーを取得できない仕様のため、空=据え置きとして扱う）
+    key = (api_key or "").strip()
+    if not key:
+        key = get_config().get("api_key", "")
+    cfg = {"colab_url": (colab_url or "").strip().rstrip("/"), "api_key": key}
     config.COLAB_CONFIG_PATH.write_text(json.dumps(cfg, ensure_ascii=False, indent=2),
                                         encoding="utf-8")
-    return cfg
+    return public_config()
+
+
+def public_config() -> dict:
+    """UI へ返す設定。api_key（合言葉）は秘匿し、設定済みかどうかだけ返す。"""
+    cfg = get_config()
+    return {"colab_url": cfg.get("colab_url", ""), "has_api_key": bool(cfg.get("api_key"))}
 
 
 def _cfg() -> dict:

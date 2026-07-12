@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 import shutil
-from pathlib import Path
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
 from .. import config
+from ..paths import resolve_under
 from ..services import cover as svc
 from ..jobs import run_job, enqueue
 
@@ -37,8 +37,9 @@ def cover_sep(file: str = Form(...), karaoke_model: str = Form("best")):
 
 @router.post("/api/cover/upload-converted")
 async def upload_converted(song: str = Form(...), file: UploadFile = File(...)):
-    dst = config.COVER_WORK / song / "converted_vocal.wav"
-    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst_dir = resolve_under(config.COVER_WORK, song)   # cover_work 配下・安全な名前に限定
+    dst_dir.mkdir(parents=True, exist_ok=True)
+    dst = dst_dir / "converted_vocal.wav"
     with open(dst, "wb") as f:
         shutil.copyfileobj(file.file, f)
     return {"saved": str(dst)}
